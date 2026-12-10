@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Costume: String, Codable, CaseIterable {
-    case witch, scientist, warrior, priest, jester, dracula
+    case witch, scientist, warrior, priest, jester, dracula, mechamori
 
     var label: String {
         switch self {
@@ -11,6 +11,7 @@ enum Costume: String, Codable, CaseIterable {
         case .priest: return "僧侶"
         case .jester: return "遊び人"
         case .dracula: return "ドラキュラ"
+        case .mechamori: return "めちゃもり"
         }
     }
 }
@@ -157,6 +158,7 @@ struct CostumeView: View {
             case .priest: priest(b)
             case .jester: jester(b)
             case .dracula: dracula(b)
+            case .mechamori: mechamori(b)
             }
         }
         .allowsHitTesting(false)
@@ -646,6 +648,298 @@ struct CostumeView: View {
                 let a = -0.35 - CGFloat(i) * 0.8
                 let d = 0.9 + 1.3 * b.ease
                 drawBat(b.faded(min(1, b.k * 1.5)).moved(cos(a) * d, -0.4 + sin(a) * d, sin(b.t * 3 + CGFloat(i)) * 0.3), CGFloat(i) * 1.3)
+            }
+        }
+    }
+
+    private func mechamori(_ b: Brush) {
+        let choco: [Color] = [rgb(0.66, 0.42, 0.33), rgb(0.44, 0.24, 0.19), rgb(0.27, 0.13, 0.11)]
+        let creamLine = rgb(1, 0.94, 0.87)
+        let creamBody: [Color] = [.white, rgb(1, 0.94, 0.9), rgb(0.93, 0.8, 0.76)]
+        let creamEdge = rgb(0.6, 0.4, 0.36)
+        let chocoLine = rgb(0.5, 0.28, 0.22)
+        let edge = rgb(0.2, 0.08, 0.07)
+        let sprinkleColors = [rgb(1, 0.42, 0.55), rgb(0.42, 0.78, 1), rgb(1, 0.86, 0.3), rgb(0.55, 0.88, 0.5), rgb(0.78, 0.55, 1), rgb(1, 0.6, 0.3)]
+        let jiggle = sin(b.t * 2.3)
+        let hop = 0.35 * b.k
+
+        func shade(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+            s.soft(s.oval(x + size * 0.12, y + size * 0.3, size * 0.95, size * 0.75), rgb(0.2, 0.08, 0.05).opacity(0.4), 0.04)
+        }
+
+        func sprinkle(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ angle: CGFloat, _ color: Color) {
+            let m = s.moved(x, y, angle)
+            m.fill(m.box(-0.045, -0.006, 0.05, 0.022, 0.014), .black.opacity(0.25))
+            m.fill(m.box(-0.045, -0.014, 0.045, 0.014, 0.014), color)
+            m.fill(m.box(-0.03, -0.01, 0.02, -0.003, 0.004), .white.opacity(0.6))
+        }
+
+        func gloss(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+            s.fill(s.oval(x - size * 0.3, y - size * 0.35, size * 0.28, size * 0.16), .white.opacity(0.75))
+        }
+
+        func heart(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ light: Color, _ dark: Color) {
+            shade(s, x, y, size)
+            var h = Path()
+            h.move(to: s.p(x, y + size * 0.85))
+            h.addCurve(to: s.p(x - size, y - size * 0.15), control1: s.p(x - size * 0.5, y + size * 0.5), control2: s.p(x - size, y + size * 0.2))
+            h.addCurve(to: s.p(x, y - size * 0.45), control1: s.p(x - size, y - size * 0.8), control2: s.p(x - size * 0.15, y - size * 0.85))
+            h.addCurve(to: s.p(x + size, y - size * 0.15), control1: s.p(x + size * 0.15, y - size * 0.85), control2: s.p(x + size, y - size * 0.8))
+            h.addCurve(to: s.p(x, y + size * 0.85), control1: s.p(x + size, y + size * 0.2), control2: s.p(x + size * 0.5, y + size * 0.5))
+            s.fill(h, [light, dark], s.p(x, y - size), s.p(x, y + size))
+            s.line(h, dark.opacity(0.8), 0.014)
+            gloss(s, x, y, size)
+        }
+
+        func flower(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ light: Color, _ dark: Color, _ spin: CGFloat) {
+            shade(s, x, y, size * 1.1)
+            for i in 0..<5 {
+                let a = CGFloat(i) / 5 * 2 * .pi + spin
+                s.ball(x + cos(a) * size * 0.55, y + sin(a) * size * 0.55, size * 0.45, light, dark)
+            }
+            s.ball(x, y, size * 0.32, rgb(1, 0.95, 0.6), rgb(0.95, 0.7, 0.15))
+        }
+
+        func clover(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+            for i in 0..<4 {
+                let a = CGFloat(i) / 4 * 2 * .pi + .pi / 4
+                let m = s.moved(x + cos(a) * size * 0.42, y + sin(a) * size * 0.42, a + .pi / 2)
+                heart(m, 0, 0, size * 0.42, rgb(0.62, 0.92, 0.5), rgb(0.22, 0.6, 0.25))
+            }
+        }
+
+        func starCandy(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ spin: CGFloat) {
+            shade(s, x, y, size * 0.9)
+            let path = s.star5(x, y, size, spin)
+            s.fill(path, [rgb(1, 0.98, 0.65), rgb(1, 0.8, 0.2)], s.p(x, y - size), s.p(x, y + size))
+            s.line(path, rgb(0.75, 0.5, 0.05), 0.014)
+            gloss(s, x, y, size * 0.8)
+        }
+
+        func berry(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ turn: CGFloat = 0) {
+            shade(s, x, y, size)
+            let o = s.p(x, y)
+            let path = s.oval(x, y, size, size)
+            let stops: [Gradient.Stop] = [.init(color: rgb(0.62, 0.7, 0.98), location: 0), .init(color: rgb(0.27, 0.32, 0.72), location: 0.45),
+                                          .init(color: rgb(0.1, 0.1, 0.36), location: 1)]
+            s.ctx.fill(path, with: .radialGradient(Gradient(stops: stops), center: CGPoint(x: o.x - size * s.r * 0.35, y: o.y - size * s.r * 0.4),
+                                                   startRadius: 0, endRadius: size * s.r * 1.5))
+            s.soft(s.oval(x - size * 0.2, y - size * 0.25, size * 0.55, size * 0.4), rgb(0.8, 0.86, 1).opacity(0.35), size * 0.25)
+            s.fill(s.oval(x + size * 0.2, y + size * 0.55, size * 0.4, size * 0.16), rgb(0.55, 0.65, 1).opacity(0.35))
+            let cx = x + cos(turn - 1.0) * size * 0.3, cy = y + sin(turn - 1.0) * size * 0.3
+            s.fill(s.star5(cx, cy, size * 0.36, turn), rgb(0.07, 0.06, 0.24))
+            s.fill(s.oval(cx, cy, size * 0.12, size * 0.12), rgb(0.2, 0.2, 0.5))
+            s.line(path, rgb(0.05, 0.05, 0.22), 0.01)
+            s.fill(s.oval(x - size * 0.42, y - size * 0.45, size * 0.14, size * 0.09), .white.opacity(0.85))
+        }
+
+        func strawberry(_ s0: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ tilt: CGFloat = 0.25) {
+            shade(s0, x, y, size)
+            let s = s0.moved(x, y, tilt)
+            var body = Path()
+            body.move(to: s.p(0, size * 1.05))
+            body.addCurve(to: s.p(-size * 0.9, -size * 0.3), control1: s.p(-size * 0.5, size * 0.85), control2: s.p(-size * 1.0, size * 0.25))
+            body.addCurve(to: s.p(0, -size * 0.72), control1: s.p(-size * 0.85, -size * 0.75), control2: s.p(-size * 0.3, -size * 0.8))
+            body.addCurve(to: s.p(size * 0.9, -size * 0.3), control1: s.p(size * 0.3, -size * 0.8), control2: s.p(size * 0.85, -size * 0.75))
+            body.addCurve(to: s.p(0, size * 1.05), control1: s.p(size * 1.0, size * 0.25), control2: s.p(size * 0.5, size * 0.85))
+            let stops: [Gradient.Stop] = [.init(color: rgb(1, 0.56, 0.5), location: 0), .init(color: rgb(0.95, 0.16, 0.2), location: 0.4),
+                                          .init(color: rgb(0.62, 0.03, 0.1), location: 1)]
+            s.ctx.fill(body, with: .radialGradient(Gradient(stops: stops), center: s.p(-size * 0.35, -size * 0.35), startRadius: 0, endRadius: size * s.r * 1.7))
+            var g = s.ctx
+            g.clip(to: body)
+            let inner = Brush(ctx: g, r: s.r, c: s.c, t: s.t)
+            for row in 0..<4 {
+                let yy = -size * 0.38 + size * 0.37 * CGFloat(row)
+                let half = size * (0.78 - 0.2 * CGFloat(row))
+                let n = 4 - row / 2
+                for k in 0..<n {
+                    let f = n == 1 ? 0.5 : CGFloat(k) / CGFloat(n - 1)
+                    let xx = -half + half * 2 * f + (row % 2 == 0 ? 0 : size * 0.1)
+                    let bow = size * 0.08 * (1 - pow(f * 2 - 1, 2))
+                    inner.fill(inner.oval(xx, yy + bow + size * 0.035, size * 0.075, size * 0.1), rgb(0.5, 0.02, 0.08).opacity(0.55))
+                    inner.fill(inner.oval(xx, yy + bow, size * 0.05, size * 0.075), rgb(1, 0.88, 0.45))
+                    inner.fill(inner.oval(xx - size * 0.015, yy + bow - size * 0.025, size * 0.02, size * 0.025), .white.opacity(0.8))
+                }
+            }
+            inner.soft(inner.oval(-size * 0.4, -size * 0.25, size * 0.28, size * 0.4), .white.opacity(0.4), size * 0.12)
+            s.line(body, rgb(0.42, 0.02, 0.07), 0.012)
+            for i in 0..<5 {
+                let a = (CGFloat(i) - 2) * 0.62
+                let m = s.moved(sin(a) * size * 0.25, -size * 0.66, a)
+                var leaf = Path()
+                leaf.move(to: m.p(0, size * 0.08))
+                leaf.addQuadCurve(to: m.p(0, -size * 0.5), control: m.p(-size * 0.24, -size * 0.2))
+                leaf.addQuadCurve(to: m.p(0, size * 0.08), control: m.p(size * 0.24, -size * 0.2))
+                m.fill(leaf, [rgb(0.55, 0.85, 0.35), rgb(0.18, 0.5, 0.18)], m.p(0, -size * 0.5), m.p(0, size * 0.08))
+                m.line(m.curve((0, 0.0), (0, -size * 0.2), (0, -size * 0.4)), rgb(0.75, 0.95, 0.55).opacity(0.7), 0.008)
+            }
+            s.line(s.curve((0, -size * 0.7), (size * 0.04, -size * 0.92), (size * 0.14, -size * 1.02)), rgb(0.3, 0.55, 0.2), 0.022)
+        }
+
+        func slice(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, kiwi: Bool, _ turn: CGFloat) {
+            shade(s, x, y, size)
+            let o = s.p(x, y)
+            let rr = size * s.r
+            let rind = kiwi ? rgb(0.45, 0.32, 0.16) : rgb(1, 0.6, 0.1)
+            let flesh: [Color] = kiwi ? [rgb(0.98, 0.98, 0.8), rgb(0.72, 0.9, 0.3), rgb(0.42, 0.72, 0.2)] : [rgb(1, 0.95, 0.75), rgb(1, 0.72, 0.2), rgb(0.98, 0.52, 0.08)]
+            s.fill(s.oval(x, y, size, size), rind)
+            s.ctx.fill(s.oval(x, y, size * 0.9, size * 0.9), with: .radialGradient(Gradient(colors: flesh), center: o, startRadius: rr * 0.12, endRadius: rr * 0.9))
+            let n = kiwi ? 14 : 8
+            for i in 0..<n {
+                let a = CGFloat(i) / CGFloat(n) * 2 * .pi + turn
+                var ray = Path()
+                ray.move(to: CGPoint(x: o.x + cos(a) * rr * 0.16, y: o.y + sin(a) * rr * 0.16))
+                ray.addLine(to: CGPoint(x: o.x + cos(a) * rr * 0.86, y: o.y + sin(a) * rr * 0.86))
+                s.ctx.stroke(ray, with: .color((kiwi ? rgb(0.9, 1, 0.6) : rgb(1, 0.96, 0.8)).opacity(kiwi ? 0.45 : 0.9)), lineWidth: rr * (kiwi ? 0.04 : 0.07))
+                if kiwi {
+                    let q = CGPoint(x: o.x + cos(a + 0.2) * rr * 0.42, y: o.y + sin(a + 0.2) * rr * 0.42)
+                    s.ctx.fill(Path(ellipseIn: CGRect(x: q.x - rr * 0.045, y: q.y - rr * 0.07, width: rr * 0.09, height: rr * 0.14)), with: .color(rgb(0.1, 0.08, 0.05)))
+                }
+            }
+            s.fill(s.oval(x, y, size * 0.17, size * 0.17), kiwi ? rgb(0.99, 0.98, 0.85) : rgb(1, 0.95, 0.75))
+            s.line(s.oval(x, y, size, size), rind.opacity(0.9), 0.012)
+            s.line(s.arc(x, y, size * 0.7, size * 0.7, 200, 260), .white.opacity(0.6), size * 0.1)
+        }
+
+        func raspberry(_ s: Brush, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+            shade(s, x, y, size)
+            let rows: [(CGFloat, Int)] = [(0.55, 2), (0.15, 3), (-0.3, 4), (-0.7, 3)]
+            for (ry, n) in rows.reversed() {
+                for k in 0..<n {
+                    let xx = (CGFloat(k) - CGFloat(n - 1) / 2) * size * 0.46
+                    s.ball(x + xx, y + ry * size, size * 0.3, rgb(1, 0.5, 0.62), rgb(0.72, 0.04, 0.26))
+                }
+            }
+        }
+
+        func sauce(_ path: Path) {
+            b.fill(path, [rgb(0.78, 0.52, 0.38), rgb(0.6, 0.36, 0.25), rgb(0.42, 0.23, 0.15)], b.p(-0.4, -1.05), b.p(0.4, -0.3))
+            var g = b.ctx
+            g.clip(to: path)
+            var blur = g
+            blur.addFilter(.blur(radius: 0.035 * b.r))
+            blur.stroke(b.arc(0, 0.01, 0.9, 0.9, 205, 262), with: .color(.white.opacity(0.5)), lineWidth: 0.09 * b.r)
+            blur.stroke(b.arc(0, 0.01, 0.93, 0.93, 290, 330), with: .color(rgb(1, 0.8, 0.65).opacity(0.25)), lineWidth: 0.06 * b.r)
+            blur.stroke(b.curve((-0.9, -0.5), (0, -0.92), (0.9, -0.52)), with: .color(creamLine.opacity(0.55)), lineWidth: 0.035 * b.r)
+            let inner = Brush(ctx: g, r: b.r, c: b.c, t: b.t)
+            inner.line(inner.arc(0, 0.01, 0.955, 0.955, 212, 240), .white.opacity(0.75), 0.022)
+            b.line(path, rgb(0.33, 0.16, 0.1), 0.014)
+        }
+
+        func lobe(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ angle: CGFloat) {
+            let m = b.moved(x, y, angle)
+            let path = m.oval(0, 0, rx, ry)
+            let stops: [Gradient.Stop] = [.init(color: .white, location: 0), .init(color: rgb(1, 0.97, 0.93), location: 0.4),
+                                          .init(color: rgb(0.97, 0.88, 0.82), location: 0.75), .init(color: rgb(0.8, 0.63, 0.57), location: 1)]
+            m.ctx.fill(path, with: .radialGradient(Gradient(stops: stops), center: m.p(-rx * 0.3, -ry * 0.45),
+                                                   startRadius: 0, endRadius: max(rx, ry) * m.r * 1.55))
+            m.line(m.arc(0, 0, rx * 0.97, ry * 0.97, 10, 140), rgb(0.62, 0.42, 0.38).opacity(0.45), 0.012)
+            m.fill(m.oval(-rx * 0.28, -ry * 0.5, rx * 0.3, ry * 0.13), .white.opacity(0.95))
+        }
+
+        b.soft(b.oval(0, -0.6, 0.92, 0.16), .black.opacity(0.25), 0.07)
+
+        var cap = Path()
+        let a0: CGFloat = 195, a1: CGFloat = 345
+        for i in 0...40 {
+            let a = (a0 + (a1 - a0) * CGFloat(i) / 40) * .pi / 180
+            let q = b.p(cos(a) * 1.03, sin(a) * 1.03 + 0.01)
+            if i == 0 { cap.move(to: q) } else { cap.addLine(to: q) }
+        }
+        let drips: [(CGFloat, CGFloat, CGFloat)] = [(-0.8, 0.19, 0.11), (-0.5, 0.09, 0.09), (0.52, 0.12, 0.09), (0.82, 0.2, 0.11)]
+        let x0 = cos(a1 * .pi / 180) * 1.03
+        for i in 0...120 {
+            let x = x0 - (x0 * 2) * CGFloat(i) / 120
+            var y = -0.7 + 0.35 * x * x + 0.015 * sin(x * 19)
+            for (dx, len, w) in drips {
+                let d = (x - dx) / w
+                if abs(d) < 1 { y += (len + 0.012 * sin(b.t * 1.7 + dx * 5)) * sqrt(1 - d * d) }
+            }
+            cap.addLine(to: b.p(x, y))
+        }
+        cap.closeSubpath()
+        sauce(cap)
+        for (dx, len, w) in drips where len > 0.1 {
+            b.fill(b.oval(dx - w * 0.3, -0.7 + 0.35 * dx * dx + len * 0.55, w * 0.18, len * 0.22), .white.opacity(0.55))
+        }
+        let dots: [(CGFloat, CGFloat, CGFloat)] = [(-0.72, -0.6, 0.4), (-0.46, -0.76, -0.8), (-0.18, -0.84, 1.2), (0.32, -0.82, 0.9),
+                                                   (0.56, -0.7, -1.1), (0.78, -0.56, 0.2), (-0.86, -0.42, -0.5), (0.87, -0.38, 1.4)]
+        for (i, (x, y, a)) in dots.enumerated() { sprinkle(b, x, y, a, sprinkleColors[i % sprinkleColors.count]) }
+
+        let tiers: [(CGFloat, CGFloat, CGFloat)] = [(0.76, -0.84, 0.34), (0.66, -1.12, 0.32), (0.55, -1.38, 0.3), (0.43, -1.62, 0.28), (0.3, -1.84, 0.26)]
+        var sways: [CGFloat] = []
+        var lifts: [CGFloat] = []
+        for (i, (hw, bottom, h)) in tiers.enumerated() {
+            let sway = jiggle * 0.016 * CGFloat(i + 1) + b.k * sin(b.u * 30) * 0.05 * CGFloat(i + 1)
+            let lift = hop * CGFloat(i) * 0.22
+            sways.append(sway)
+            lifts.append(lift)
+            let top = bottom - h - lift
+            b.soft(b.oval(sway, bottom - lift + 0.02, hw * 0.98, 0.09), rgb(0.3, 0.14, 0.1).opacity(0.55), 0.045)
+            b.fill(b.box(-hw * 0.9 + sway, top + h * 0.2, hw * 0.9 + sway, bottom - lift, h * 0.4), rgb(0.93, 0.8, 0.74))
+            let n = max(3, Int((hw * 2 / 0.24).rounded()))
+            for k in 0..<n {
+                let f = (CGFloat(k) + 0.5) / CGFloat(n)
+                let x = -hw + hw * 2 * f
+                let edgeDrop = 0.05 * pow(abs(f - 0.5) * 2, 2)
+                lobe(x + sway, top + h * 0.5 + edgeDrop, hw / CGFloat(n) * 1.5, h * 0.56, -0.42 + 0.1 * sin(CGFloat(i) * 1.9 + CGFloat(k)))
+            }
+        }
+        let last = tiers.count - 1
+        let tipBase = tiers[last].1 - tiers[last].2 - lifts[last]
+        let tipSway = sways[last] * 1.4
+        var peak = Path()
+        peak.move(to: b.p(-0.2 + sways[last], tipBase + 0.1))
+        peak.addCurve(to: b.p(0.05 + tipSway * 2, tipBase - 0.4 - hop * 0.3), control1: b.p(-0.22 + sways[last], tipBase - 0.14), control2: b.p(-0.04 + tipSway, tipBase - 0.2))
+        peak.addCurve(to: b.p(0.2 + sways[last], tipBase + 0.1), control1: b.p(0.1 + tipSway, tipBase - 0.2), control2: b.p(0.24 + sways[last], tipBase - 0.1))
+        peak.closeSubpath()
+        b.fill(peak, [.white, rgb(0.98, 0.9, 0.85), rgb(0.82, 0.66, 0.6)], b.p(-0.18, tipBase - 0.3), b.p(0.2, tipBase + 0.1))
+        b.line(b.curve((-0.12 + sways[last], tipBase), (-0.1 + tipSway, tipBase - 0.2), (0.02 + tipSway * 2, tipBase - 0.34)), .white, 0.03)
+        b.line(peak, rgb(0.62, 0.42, 0.38).opacity(0.5), 0.012)
+
+        for i in [0, 2, 4] {
+            let (hw, bottom, h) = tiers[i]
+            let yb = bottom - lifts[i] - h * 0.18, yt = bottom - lifts[i] - h * 0.8
+            var zig = Path()
+            let n = max(4, Int(hw * 2 / 0.13))
+            for k in 0...n {
+                let x = -hw * 0.82 + hw * 1.64 * CGFloat(k) / CGFloat(n) + sways[i]
+                let q = b.p(x, k % 2 == 0 ? yb : yt)
+                if k == 0 { zig.move(to: q) } else { zig.addQuadCurve(to: q, control: b.p(x - hw * 0.82 / CGFloat(n), k % 2 == 0 ? yb + 0.03 : yt - 0.03)) }
+            }
+            b.line(zig, rgb(0.36, 0.18, 0.11), 0.03)
+            b.line(zig, rgb(0.62, 0.38, 0.26), 0.018)
+        }
+
+        func at(_ tier: Int, _ x: CGFloat, _ y: CGFloat) -> (CGFloat, CGFloat) { (x + sways[tier], y - lifts[tier]) }
+        let spin = b.t * 0.6 + b.ease * 4
+        var p = at(0, -0.7, -0.98); flower(b, p.0, p.1, 0.2, rgb(1, 0.6, 0.82), rgb(0.9, 0.2, 0.5), spin * 0.2)
+        p = at(0, 0.84, -1.06); slice(b, p.0, p.1, 0.2, kiwi: true, 0.3)
+        p = at(0, 0.5, -0.94); berry(b, p.0, p.1, 0.12, 0.4)
+        p = at(1, -0.62, -1.32); slice(b, p.0, p.1, 0.21, kiwi: false, 0.1)
+        p = at(1, 0.04, -1.2); clover(b, p.0, p.1, 0.26)
+        p = at(1, 0.6, -1.36); raspberry(b, p.0, p.1, 0.15)
+        p = at(2, -0.42, -1.6); berry(b, p.0, p.1, 0.12, 2.0)
+        p = at(2, 0.42, -1.64); strawberry(b, p.0, p.1, 0.24)
+        p = at(2, -0.02, -1.6); heart(b, p.0, p.1 - 0.05 * abs(sin(b.t * 2.4)), 0.2, rgb(1, 0.7, 0.85), rgb(0.92, 0.25, 0.5))
+        p = at(3, -0.3, -1.88); starCandy(b, p.0, p.1, 0.17, 0.2 + sin(b.t * 1.5) * 0.15)
+        p = at(3, 0.26, -1.9); berry(b, p.0, p.1, 0.1, -1.0)
+        p = at(4, 0.0, -2.12); strawberry(b, p.0, p.1 - hop * 0.3, 0.2, -0.2)
+
+        b.twinkle(-0.62, -1.7, 0.1, 0.4)
+        b.twinkle(0.64, -1.5, 0.08, 2.2, rgb(1, 0.85, 0.95))
+        b.twinkle(0.2, tipBase - 0.5, 0.09, 4.1, rgb(1, 0.95, 0.7))
+
+        if b.k > 0.01 {
+            for i in 0..<18 {
+                let side = CGFloat(i % 2 == 0 ? 1 : -1)
+                let spread = 0.25 + CGFloat(i / 2) * 0.15
+                let u = b.u
+                let x = side * spread * (0.4 + 1.6 * u)
+                let y = tipBase - 0.2 - (1.0 + 0.08 * CGFloat(i % 5)) * sin(u * .pi) + 0.8 * u * u
+                var g = b.ctx
+                g.opacity = Double(min(1, b.k * 2))
+                sprinkle(Brush(ctx: g, r: b.r, c: b.c, t: b.t), x, y, u * 9 + CGFloat(i), sprinkleColors[i % sprinkleColors.count])
             }
         }
     }
