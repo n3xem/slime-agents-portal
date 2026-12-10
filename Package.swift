@@ -12,7 +12,7 @@ let package = Package(
             name: "SlimeFactory",
             dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/SlimeFactory",
-            resources: [.copy("Resources/AppIcon.png")],
+            resources: [.copy("Resources/AppIcon.png"), .copy("Resources/KouzanBrushFontGyousyo.ttf")],
             swiftSettings: [.unsafeFlags(["-Ounchecked"])]
         )
     ]

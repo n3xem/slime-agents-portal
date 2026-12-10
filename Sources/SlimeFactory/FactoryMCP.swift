@@ -407,7 +407,7 @@ final class FactoryMCP {
                 let path = try checkedDirectory(w)
                 island = world.islandFor(path: path) ?? world.addIsland(path: path)
             }
-            guard let b = world.spawnFromLump(templateId: tpl.id, name: string(args, "name"), in: island) else {
+            guard let b = world.spawnFromLump(templateId: tpl.id, name: string(args, "name"), in: island, cinematic: true) else {
                 throw ToolError(message: "スライムを作れませんでした。")
             }
             if let island { b.config.workdir = island.path }

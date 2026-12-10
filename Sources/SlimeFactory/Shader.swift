@@ -285,7 +285,8 @@ fragment float4 fmain(VOut in [[stage_in]],
                 float pulseG = 0.6 + 0.4 * sin(u.time * 6.0);
                 float ang = atan2(p.y - gr.color.y, p.x - gr.color.x);
                 float swirl = 0.5 + 0.5 * sin(ang * 3.0 - u.time * 5.0);
-                e.emis = mix(e.col, float3(1.0), 0.5) * edge * (glow * pulseG * 0.9 + running * swirl * 0.55);
+                float breath = 0.7 + 0.3 * sin(u.time * 3.0);
+                e.emis = mix(e.col, float3(1.0), 0.5) * edge * (glow * pulseG * 0.9 + running * swirl * 0.85) + e.col * running * 0.2 * breath;
             }
         }
         float k = 10.0;

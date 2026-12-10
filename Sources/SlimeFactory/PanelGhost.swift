@@ -14,6 +14,8 @@ struct PanelGhost: Identifiable {
     let frame: CGRect
     /// 縮む先。パネルの左上を (0, 0)、右下を (1, 1) とした位置で、パネルの外でもよい。
     let anchor: UnitPoint
+    var shrink: CGFloat = 0.14
+    var notch: Notch?
     var p: CGFloat = 0
 }
 
@@ -24,9 +26,9 @@ struct PanelGhostView: View {
         Image(nsImage: ghost.image)
             .resizable()
             .frame(width: ghost.frame.width, height: ghost.frame.height)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(NotchedPanelShape(notch: ghost.notch))
             .shadow(color: .black.opacity(0.5 * Double(1 - ghost.p)), radius: 20, y: 10)
-            .scaleEffect(1 - 0.14 * ghost.p, anchor: ghost.anchor)
+            .scaleEffect(1 - ghost.shrink * ghost.p, anchor: ghost.anchor)
             .blur(radius: 6 * ghost.p)
             .opacity(Double(1 - ghost.p))
             .position(x: ghost.frame.midX, y: ghost.frame.midY)

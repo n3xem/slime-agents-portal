@@ -151,6 +151,8 @@ final class SoftBody {
     var costume: Costume?
     var nextCostume: Costume?
     var dressTime: Float?
+    var rebornAge: Float?
+    var summoning = false
     var turn: Float = 1
     var turnDamp: Float = 0
     var posing = false
@@ -220,10 +222,22 @@ final class SoftBody {
     }
 
     func startGrab(at p: V2) {
+        startGrab(offsets: x.map { $0 - p })
+    }
+
+    func startGrab(offsets: [V2]) {
         grabbed = true
-        grabOffsets = x.map { $0 - p }
+        grabOffsets = offsets
         let r2 = radius * radius * 0.55
         grabWeights = grabOffsets.map { 0.16 + 0.84 * exp(-simd_length_squared($0) / r2) }
+    }
+
+    func place(at p: V2) {
+        for i in 0..<n {
+            x[i] = p + rest[i] * scale
+            v[i] = V2(0, 0)
+        }
+        computeCom()
     }
 
     func kick(_ amount: Float) {

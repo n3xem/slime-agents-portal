@@ -86,12 +86,41 @@ final class World {
     private var lastMouseScreen = V2(-1000, -1000)
     var zoom: Float = 1
     var camera = V2(0, 0)
+    var leftInset: Float = 0
+    var conductorPin: V2?
+    private var pinWorld: V2?
+
+    func isPinned(_ b: SoftBody) -> Bool { b.isConductor && conductorPin != nil }
+
+    func setDock(inset: Float, pin: V2?) {
+        leftInset = inset
+        let first = conductorPin == nil
+        conductorPin = pin
+        placeLumps(snap: false)
+        guard first, let pin, let c = conductor else { return }
+        if case .body(let id) = dragMode, id == c.id { cancelInteraction() }
+        c.place(at: toWorld(pin))
+        pinWorld = toWorld(pin)
+        c.homeTarget = pinWorld
+    }
+
+    private func followPin() {
+        guard let pin = conductorPin, let c = conductor else { return }
+        let p = toWorld(pin)
+        if let last = pinWorld, last != p {
+            let d = p - last
+            for i in 0..<c.n { c.x[i] += d }
+            c.computeCom()
+        }
+        pinWorld = p
+        c.homeTarget = p
+    }
 
     func toWorld(_ s: V2) -> V2 { camera + s / zoom }
     func toScreen(_ w: V2) -> V2 { (w - camera) * zoom }
 
     var visibleRect: CGRect {
-        let a = toWorld(V2(0, bandY + 40)), b = toWorld(size)
+        let a = toWorld(V2(leftInset, bandY + 40)), b = toWorld(size)
         return CGRect(x: CGFloat(a.x), y: CGFloat(a.y), width: CGFloat(b.x - a.x), height: CGFloat(b.y - a.y))
     }
 
@@ -180,7 +209,7 @@ final class World {
 
     func placeConductor(at p: V2) {
         conductorSpot = p
-        guard let c = conductor else { return }
+        guard conductorPin == nil, let c = conductor else { return }
         let home = conductorHome
         c.homeTarget = home
         if !c.grabbed {
@@ -443,7 +472,7 @@ final class World {
     }
 
     @discardableResult
-    func spawnFromLump(templateId: String, name: String?, near: V2? = nil, in island: Island? = nil) -> SoftBody? {
+    func spawnFromLump(templateId: String, name: String?, near: V2? = nil, in island: Island? = nil, cinematic: Bool = false) -> SoftBody? {
         guard let lump = lump(templateId) else { return nil }
         let start = toWorld(lump.tip(toward: V2(0, 1)) + V2(0, 12))
         let b = SoftBody(id: nextId, template: lump.template, name: uniqueName(name ?? lump.template.name, avoiding: ClaudeSessionRegistry.namesInUse()), center: start, radius: bubbleR)
@@ -458,6 +487,13 @@ final class World {
             b.homeTarget = freeSpot(near: near ?? toWorld(V2(lump.anchor.x, size.y * 0.45)))
         }
         bodies.append(b)
+        if cinematic {
+            b.summoning = true
+            b.scale = 0.02
+            b.scaleV = 0
+            if let h = b.homeTarget { b.place(at: h) }
+            summons.append(Summon(id: b.id, age: -1.2 * Float(summons.count), from: lump.tip(toward: V2(0, 1)) + V2(0, 12)))
+        }
         for i in 0..<lump.n where !lump.pinned[i] { lump.v[i] += V2(0, 260) }
         lump.kick(3)
         return b
@@ -489,8 +525,9 @@ final class World {
     private func placeLumps(snap: Bool) {
         let count = Float(lumps.count)
         guard count > 0 else { return }
-        let spacing = count > 1 ? min(176, (size.x - 260) / (count - 1)) : 0
-        let x0 = size.x / 2 - spacing * (count - 1) / 2
+        let span = size.x - leftInset
+        let spacing = count > 1 ? min(176, max(0, span - 260) / (count - 1)) : 0
+        let x0 = leftInset + span / 2 - spacing * (count - 1) / 2
         for (i, l) in lumps.enumerated() {
             let a = V2(x0 + spacing * Float(i), bandY + 6)
             let shift = a - l.anchor
@@ -532,6 +569,7 @@ final class World {
             mouseVel *= 0.8
             mouseScreenVel *= 0.8
         }
+        followPin()
 
         let h: Float = 1.0 / 240.0
         accumulator += dt
@@ -550,6 +588,8 @@ final class World {
         updateHover(dt: dt)
         updateStatus(dt: dt)
         updateDressing()
+        updateSummons(dt: dt)
+        updateReborn(dt: dt)
 
         for b in bodies where b.popTime.map({ time - $0 > 0.09 }) == true && b.scaleTarget > 0 {
             b.scaleTarget = 0
@@ -682,7 +722,7 @@ final class World {
         lump.pullStretch = 0
         lump.kick(2.5)
         pull = nil
-        body.startGrab(at: mouse)
+        body.startGrab(offsets: body.rest)
         dragMode = .body(id)
     }
 
@@ -749,7 +789,8 @@ final class World {
             let hv: Float = hoverBody == b.id ? 1 : 0
             b.hover += (hv - b.hover) * min(1, dt * 10)
             if b.absorbInto == nil && !b.grabbed {
-                b.scaleTarget = (1 + 0.04 * b.hover) * b.girth
+                let shrink: Float = b.summoning ? 0.02 : (b.rebornAge ?? Reborn.popAt) < Reborn.popAt ? 0.42 : 1
+                b.scaleTarget = (1 + 0.04 * b.hover) * (isPinned(b) ? 0.8 / zoom : b.girth) * shrink
             }
             b.glow = max(0, b.glow - dt * 0.7)
         }
@@ -927,6 +968,47 @@ final class World {
                                         v: dir * Float.random(in: big ? 240...380 : 380...720),
                                         r: r * (big ? Float.random(in: 0.24...0.32) : Float.random(in: 0.1...0.18)),
                                         color: b.template.color, target: .splash(b.id)))
+        }
+    }
+
+    var summons: [Summon] = []
+
+    private func updateSummons(dt: Float) {
+        for i in summons.indices {
+            let before = summons[i].age
+            summons[i].age += dt
+            let release = Summon.total - 0.12
+            if before < release && summons[i].age >= release, let b = body(summons[i].id) {
+                b.summoning = false
+                b.scale = 0.5
+                b.rebornAge = Reborn.popAt - 0.001
+            }
+        }
+        summons.removeAll { s in
+            if s.age >= Summon.total || body(s.id) == nil {
+                body(s.id)?.summoning = false
+                return true
+            }
+            return false
+        }
+    }
+
+    func reborn(_ b: SoftBody) {
+        b.rebornAge = 0
+        b.kick(-3)
+    }
+
+    private func updateReborn(dt: Float) {
+        for b in bodies {
+            guard let a = b.rebornAge else { continue }
+            let next = a + dt
+            if a < Reborn.popAt && next >= Reborn.popAt {
+                b.scaleV += 5
+                b.glow = 1
+                b.face.surprise = 0
+                for k in 0..<b.n { b.v[k] += norm(b.x[k] - b.com) * 140 }
+            }
+            b.rebornAge = next > Reborn.duration ? nil : next
         }
     }
 
@@ -1130,7 +1212,7 @@ final class World {
                 b.homeTarget = nil
                 b.destIslandId = nil
             }
-            b.startGrab(at: p)
+            if !isPinned(b) { b.startGrab(at: p) }
             dragMode = .body(b.id)
             return
         }
@@ -1191,7 +1273,12 @@ final class World {
         dragMode = .none
         switch mode {
         case .body(let id):
-            if let b = body(id) {
+            if let b = body(id), isPinned(b) {
+                if isTap {
+                    b.kick(5)
+                    onOpenBody?(b)
+                }
+            } else if let b = body(id) {
                 b.grabbed = false
                 b.computeCom()
                 let throwV = clampLen(mouseVel, 2600) * 0.85

@@ -89,7 +89,9 @@ struct OverlayView: View {
             }
 
             if let c = world.conductor, c.scale > 0.3 {
+                let lo = world.toWorld(V2(0, 0)) - V2(40, 40), hi = world.toWorld(world.size) + V2(40, 40)
                 Canvas { ctx, _ in
+                    ctx.translateBy(x: CGFloat(-lo.x), y: CGFloat(-lo.y))
                     let focus: Double = world.hoverBody == c.id ? 1 : 0
                     for b in world.bodies where !b.isConductor && b.absorbInto == nil && b.scale > 0.3 {
                         let d = b.com - c.com
@@ -117,6 +119,8 @@ struct OverlayView: View {
                         h.fill(Path(ellipseIn: dot), with: .color(Color(red: 1, green: 0.9, blue: 0.6)))
                     }
                 }
+                .frame(width: CGFloat(hi.x - lo.x), height: CGFloat(hi.y - lo.y))
+                .position(x: CGFloat(lo.x + hi.x) / 2, y: CGFloat(lo.y + hi.y) / 2)
                 .allowsHitTesting(false)
             }
 
@@ -130,6 +134,43 @@ struct OverlayView: View {
                 }
             }
             .allowsHitTesting(false)
+
+            ForEach(world.bodies.filter { $0.running > 0.02 && $0.absorbInto == nil }, id: \.id) { b in
+                let R = CGFloat(b.radius * b.scale)
+                let d = R * 4.2
+                let t = Double(world.time)
+                let breath = 0.8 + 0.2 * sin(t * 3 + Double(b.phase))
+                let c = Color(b.template.color, brightness: 1.3)
+                Canvas { ctx, size in
+                    let o = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let edge = R / (d / 2)
+                    ctx.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)),
+                             with: .radialGradient(Gradient(stops: [.init(color: c.opacity(0), location: edge * 0.8), .init(color: c.opacity(0.95 * breath), location: edge * 1.02),
+                                                                    .init(color: c.opacity(0.45 * breath), location: edge * 1.3), .init(color: c.opacity(0), location: 0.92)]),
+                                                   center: o, startRadius: 0, endRadius: d / 2))
+                    for k in 0..<2 {
+                        let u = (t * 0.6 + Double(k) * 0.5 + Double(b.phase)).truncatingRemainder(dividingBy: 1)
+                        let rr = R * (1.45 + 0.5 * CGFloat(u))
+                        ctx.stroke(Path(ellipseIn: CGRect(x: o.x - rr, y: o.y - rr, width: rr * 2, height: rr * 2)),
+                                   with: .color(c.opacity(0.75 * (1 - u) * min(1, u * 6))), lineWidth: 2.5 * (1 - CGFloat(u)) + 1)
+                    }
+                    let ar = R * 1.52
+                    for k in 0..<2 {
+                        let head = t * 2.6 + Double(k) * .pi
+                        for seg in 0..<14 {
+                            let a0 = head - Double(seg) * 0.085, a1 = a0 - 0.095
+                            var arc = Path()
+                            arc.addArc(center: o, radius: ar, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: true)
+                            ctx.stroke(arc, with: .color(Color.white.opacity(0.9 * (1 - Double(seg) / 14))),
+                                       style: StrokeStyle(lineWidth: 4 * (1 - CGFloat(seg) / 18), lineCap: .round))
+                        }
+                    }
+                }
+                .frame(width: d, height: d)
+                .blendMode(.plusLighter)
+                .opacity(Double(b.running))
+                .position(x: CGFloat(b.com.x), y: CGFloat(b.com.y))
+            }
 
             ForEach(world.bodies.filter { $0.sandboxMode.boxed && $0.absorbInto == nil }, id: \.id) { b in
                 let d = CGFloat(b.radius * b.scale) * 2.8
@@ -196,6 +237,15 @@ struct OverlayView: View {
                 if let t0 = b.dressTime {
                     SparkleView(age: CGFloat(world.time - t0), seed: b.id)
                         .frame(width: SparkleView.size, height: SparkleView.size)
+                        .position(x: CGFloat(b.com.x), y: CGFloat(b.com.y))
+                }
+            }
+
+            ForEach(world.bodies.filter { $0.rebornAge != nil && $0.absorbInto == nil }, id: \.id) { b in
+                if let a = b.rebornAge {
+                    RebornView(age: CGFloat(a), color: Color(b.template.color), seed: b.id)
+                        .frame(width: RebornView.size, height: RebornView.size)
+                        .scaleEffect(CGFloat(b.radius * (world.isPinned(b) ? 0.8 / world.zoom : b.girth) / 54))
                         .position(x: CGFloat(b.com.x), y: CGFloat(b.com.y))
                 }
             }

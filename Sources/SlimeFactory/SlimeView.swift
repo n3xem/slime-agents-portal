@@ -168,12 +168,16 @@ final class SlimeMTKView: MTKView, MTKViewDelegate {
         let waiting = world.bodies.filter { $0.badge?.kind.needsAttention == true }.count
         let label = waiting > 0 ? "\(waiting)" : nil
         if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
-        switch world.cursor {
-        case .arrow: NSCursor.arrow.set()
-        case .openHand: NSCursor.openHand.set()
-        case .closedHand: NSCursor.closedHand.set()
-        case .crosshair: NSCursor.crosshair.set()
-        case .pointingHand: NSCursor.pointingHand.set()
+        if let c = dockCursor {
+            c.set()
+        } else {
+            switch world.cursor {
+            case .arrow: NSCursor.arrow.set()
+            case .openHand: NSCursor.openHand.set()
+            case .closedHand: NSCursor.closedHand.set()
+            case .crosshair: NSCursor.crosshair.set()
+            case .pointingHand: NSCursor.pointingHand.set()
+            }
         }
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
               let cb = renderer.queue.makeCommandBuffer() else { return }
@@ -408,9 +412,12 @@ final class BubbleMenuBuilder: NSObject {
             m.addItem(costumeItem)
         }
 
-        let store = store, sessions = sessions
+        let store = store, sessions = sessions, w = world
         if started {
-            m.addItem(item("再起動して設定を反映（会話は引き継ぐ）", b) { body in sessions.restart(body, store: store) })
+            m.addItem(item("再起動して設定を反映（会話は引き継ぐ）", b) { body in
+                sessions.restart(body, store: store)
+                w.reborn(body)
+            })
         } else if b.savedSession != nil {
             m.addItem(item("会話をリセット（次は新しい会話で起動）", b) { body in
                 body.savedSession = nil
@@ -425,6 +432,10 @@ struct ContentView: View {
     @ObservedObject var sessions: SessionManager
     @StateObject private var ui = AppState()
     @State private var menuBuilder: BubbleMenuBuilder
+    @State private var liveDockWidth: CGFloat?
+    @State private var dockDragStart: CGFloat?
+    @State private var liveDockHeight: CGFloat?
+    @State private var dockDragStartHeight: CGFloat?
 
     init(world: World, store: TemplateStore, sessions: SessionManager) {
         self.world = world
@@ -486,6 +497,49 @@ struct ContentView: View {
                         .transition(.opacity)
                 }
 
+                if docked, let c = world.conductor, let s = sessions.existing(c.id) {
+                    let f = dockFrame(geo.size)
+                    ConductorDock(session: s, notch: Self.notch, fold: { setDocked(false, size: geo.size) })
+                        .frame(width: f.width, height: f.height)
+                        .padding(.leading, f.minX)
+                        .padding(.top, f.minY)
+                        .transition(.panelIn(anchor: UnitPoint(x: Self.pin.x / f.maxX, y: Self.pin.y / f.maxY)))
+                    DockResizeHandle(axis: .horizontal, active: dockDragStartHeight != nil)
+                        .frame(width: max(0, f.width - 80), height: 14)
+                        .gesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { v in
+                                    if dockDragStartHeight == nil { dockDragStartHeight = f.height }
+                                    liveDockHeight = clampDockHeight((dockDragStartHeight ?? f.height) + v.translation.height, geo.size)
+                                }
+                                .onEnded { _ in
+                                    if let h = liveDockHeight { store.settings.conductorDockHeight = Double(h) }
+                                    liveDockHeight = nil
+                                    dockDragStartHeight = nil
+                                }
+                        )
+                        .position(x: f.midX + 20, y: f.maxY)
+                        .transition(.opacity)
+                    DockResizeHandle(axis: .vertical, active: dockDragStart != nil)
+                        .frame(width: 14, height: max(0, f.height - 80))
+                        .gesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { v in
+                                    if dockDragStart == nil { dockDragStart = f.width }
+                                    liveDockWidth = clampDockWidth((dockDragStart ?? f.width) + v.translation.width, geo.size)
+                                    syncDock(geo.size)
+                                }
+                                .onEnded { _ in
+                                    if let w = liveDockWidth { store.settings.conductorDockWidth = Double(w) }
+                                    liveDockWidth = nil
+                                    dockDragStart = nil
+                                    syncDock(geo.size)
+                                }
+                        )
+                        .position(x: f.maxX, y: f.midY + 40)
+                        .transition(.opacity)
+                }
+
                 // ターミナルとファイルは並べて出せる。両方あるときはターミナルが左半分、ファイルが右半分。
                 HStack(spacing: 16) {
                     if let id = ui.openBodyId, let s = sessions.existing(id) {
@@ -511,7 +565,8 @@ struct ContentView: View {
                             .id("side-shell-\(id)")
                     }
                 }
-                .padding(.horizontal, max(40, geo.size.width * 0.06))
+                .padding(.leading, docked ? dockInset(geo.size) + 16 : max(40, geo.size.width * 0.06))
+                .padding(.trailing, max(40, geo.size.width * 0.06))
                 .padding(.top, 100)
                 .padding(.bottom, 40)
 
@@ -522,6 +577,7 @@ struct ContentView: View {
                         .padding(.bottom, 40)
                         .padding(.horizontal, 40)
                         .frame(maxWidth: .infinity)
+                        .padding(.leading, dockInset(geo.size))
                         .transition(.panel(anchor: ui.anchor))
                         .id(tid)
                 }
@@ -544,8 +600,11 @@ struct ContentView: View {
                         .padding(.top, 100)
                         .padding(.bottom, 40)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.leading, dockInset(geo.size))
                         .transition(.panel(anchor: ui.anchor))
                 }
+
+                SummonLayer(world: world, clock: sharedFrameClock)
 
                 ForEach(ui.ghosts) { PanelGhostView(ghost: $0) }
             }
@@ -561,6 +620,64 @@ struct ContentView: View {
         .onReceive(store.$templates) { list in
             world.syncTemplates(list.map(\.runtime))
             if let tid = ui.editingTemplateId, !list.contains(where: { $0.id == tid }) { ui.editingTemplateId = nil }
+        }
+    }
+
+    private static let pin = CGPoint(x: 80, y: 140)
+    private static let dockOrigin = CGPoint(x: 18, y: 112)
+    private static let notch = Notch(center: CGPoint(x: pin.x - dockOrigin.x, y: pin.y - dockOrigin.y), radius: 78)
+
+    private var docked: Bool { store.settings.conductorDocked ?? true }
+
+    private func clampDockWidth(_ w: CGFloat, _ size: CGSize) -> CGFloat {
+        min(max(w, 320), max(320, size.width - Self.dockOrigin.x - 360))
+    }
+
+    private func clampDockHeight(_ h: CGFloat, _ size: CGSize) -> CGFloat {
+        let full = max(0, size.height - Self.dockOrigin.y - 14)
+        let least = Self.notch.center.y + Self.notch.radius + 200
+        return min(max(h, least), full)
+    }
+
+    private func dockFrame(_ size: CGSize) -> CGRect {
+        let want = liveDockWidth ?? store.settings.conductorDockWidth.map { CGFloat($0) } ?? min(520, max(380, size.width * 0.32))
+        let wantH = liveDockHeight ?? store.settings.conductorDockHeight.map { CGFloat($0) } ?? .infinity
+        return CGRect(x: Self.dockOrigin.x, y: Self.dockOrigin.y, width: clampDockWidth(want, size),
+                      height: clampDockHeight(wantH, size))
+    }
+
+    private func dockInset(_ size: CGSize) -> CGFloat { docked ? dockFrame(size).maxX + 10 : 0 }
+
+    private func syncDock(_ size: CGSize) {
+        world.setDock(inset: Float(dockInset(size)), pin: V2(Float(Self.pin.x), Float(Self.pin.y)))
+    }
+
+    private func setDocked(_ on: Bool, size: CGSize) {
+        guard let c = world.conductor else { return }
+        if on { sessions.start(c, store: store) }
+        guard on != docked else {
+            if on, let v = sessions.existing(c.id)?.nsView { v.window?.makeFirstResponder(v) }
+            return
+        }
+        world.cancelInteraction()
+        dockCursor = nil
+        let f = dockFrame(size)
+        var ghost: PanelGhost?
+        if !on, let image = snapshotPanel(in: ui.window, rect: f) {
+            ghost = PanelGhost(image: image, frame: f,
+                               anchor: UnitPoint(x: (Self.pin.x - f.minX) / f.width, y: (Self.pin.y - f.minY) / f.height),
+                               shrink: 0.94, notch: Self.notch)
+        }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { store.settings.conductorDocked = on }
+        syncDock(size)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (on ? 0.05 : 0.22)) { c.kick(on ? 3 : 5) }
+        guard let ghost else { return }
+        ui.ghosts.append(ghost)
+        DispatchQueue.main.async {
+            withAnimation(.easeIn(duration: 0.24)) {
+                for i in ui.ghosts.indices where ui.ghosts[i].id == ghost.id { ui.ghosts[i].p = 1 }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ui.ghosts.removeAll { $0.id == ghost.id } }
         }
     }
 
@@ -762,6 +879,7 @@ struct ContentView: View {
         let sessions = sessions
         let store = store
         let world = world
+        syncDock(size)
         let bridge = FactoryBridge(world: world, sessions: sessions, store: store)
         sharedHookServer?.handler = { bridge.handle(token: $0, event: $1, body: $2, respond: $3) }
         let mcp = FactoryMCP(world: world, sessions: sessions, store: store)
@@ -790,6 +908,7 @@ struct ContentView: View {
             let canvas = CanvasStore(store: store)
             if let saved = canvas.load() { CanvasStore.restore(saved, into: world) }
             bridge.preloadContext(world.bodies)
+            if docked, let c = world.conductor { sessions.start(c, store: store) }
             sharedSaveCanvas = { canvas.save(world: world) }
             Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in canvas.save(world: world) }
         }
@@ -823,6 +942,10 @@ struct ContentView: View {
             b.speech = nil
             world.releaseQuestions(b)
             if let badge = b.badge, !badge.kind.needsAttention { world.clearBadge(b) }
+            if b.isConductor {
+                setDocked(!docked, size: size)
+                return
+            }
             guard sessions.start(b, store: store) else { return }
             world.cancelInteraction()
             world.mouse = V2(-1000, -1000)

@@ -108,6 +108,9 @@ struct AppSettings: Codable, Equatable {
     var recentDirs: [String]?
     var islands: [IslandModel]?
     var defaultSandbox: SandboxMode?
+    var conductorDocked: Bool?
+    var conductorDockWidth: Double?
+    var conductorDockHeight: Double?
 }
 
 final class TemplateStore: ObservableObject {
